@@ -1,8 +1,16 @@
 #!!PT VLAD!!
 #!!! CITESTE
-#tokens=Lexer(source).tokenize()
-#ast=Parser(tokens).parse()
-#python_code=CodeGenerator().generate(ast)
+#AST structure	Expected Python interpretation
+#ClassDec	Class definition
+#ClassDec.base_class	Parent class
+#VarDec inside a class	Instance field
+#FunctDec inside a class	Method with self
+#ConstructorDec	__init__()
+#ConstructorInit for a parent	super().__init__(...)
+#ConstructorInit for a field	Field initialization
+#This()	self
+#ObjectCreation	Class instantiation
+#MemberAccess	Object attribute access
 #structura interfetei, sterge comentariile astea dupa ce nuti mai trebuie
 from __future__ import annotations
 from dataclasses import dataclass, field
