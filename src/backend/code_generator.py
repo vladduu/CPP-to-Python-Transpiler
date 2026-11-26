@@ -1,6 +1,6 @@
 """Generate Python code from the transpiler's AST."""
 
-from src.ast_nodes import BinaryOp, Identifier, Literal, Program, VarDec
+from src.ast_nodes import BinaryOp, Identifier, Literal, Program, UnaryOp, VarDec
 
 
 class CodeGenerator:
@@ -33,6 +33,27 @@ class CodeGenerator:
             "||": "or",
         }
         operator = operators.get(node.operator, node.operator)
-        left = self.generate(node.left)
-        right = self.generate(node.right)
+        left = self._generate_binary_operand(node.left)
+        right = self._generate_binary_operand(node.right)
         return f"{left} {operator} {right}"
+
+    def _generate_binary_operand(self, node) -> str:
+        generated_code = self.generate(node)
+        if isinstance(node, BinaryOp):
+            return f"({generated_code})"
+        return generated_code
+
+    def _generate_UnaryOp(self, node: UnaryOp) -> str:
+        operators = {
+            "!": "not ",
+            "-": "-",
+            "+": "+",
+        }
+        operator = operators.get(node.operator)
+        if operator is None:
+            raise ValueError(f"Unsupported unary operator: {node.operator}")
+
+        operand = self.generate(node.operand)
+        if isinstance(node.operand, BinaryOp):
+            operand = f"({operand})"
+        return f"{operator}{operand}"
