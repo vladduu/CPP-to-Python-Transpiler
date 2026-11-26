@@ -7,6 +7,7 @@ from src.ast_nodes import (
     BreakSt,
     ContinueSt,
     ExprSt,
+    ForSt,
     Identifier,
     IfSt,
     Literal,
@@ -22,6 +23,7 @@ from src.ast_nodes import (
 class CodeGenerator:
     def __init__(self):
         self.indent_level = 0
+        self.loop_updates = []
 
     def generate(self, node):
         method_name = f"_generate_{type(node).__name__}"
@@ -83,13 +85,54 @@ class CodeGenerator:
 
     def _generate_WhileSt(self, node: WhileSt) -> str:
         code = self._line(f"while {self.generate(node.condition)}:")
-        return code + self.generate(node.body)
+        self.loop_updates.append(None)
+        try:
+            return code + self.generate(node.body)
+        finally:
+            self.loop_updates.pop()
+
+    def _generate_ForSt(self, node: ForSt) -> str:
+        code = ""
+        if node.initializer is not None:
+            code += self.generate(node.initializer)
+
+        condition = "True" if node.condition is None else self.generate(node.condition)
+        code += self._line(f"while {condition}:")
+
+        self.indent_level += 1
+        self.loop_updates.append(node.update)
+        try:
+            body_code = "".join(
+                self.generate(statement) for statement in node.body.statements
+            )
+            update_code = ""
+            if node.update is not None and self._block_falls_through(node.body):
+                update_code = self.generate(node.update)
+            if not body_code and not update_code:
+                code += self._line("pass")
+            else:
+                code += body_code + update_code
+        finally:
+            self.loop_updates.pop()
+            self.indent_level -= 1
+        return code
+
+    def _block_falls_through(self, node: Block) -> bool:
+        if not node.statements:
+            return True
+        return not isinstance(
+            node.statements[-1],
+            (BreakSt, ContinueSt, ReturnSt),
+        )
 
     def _generate_BreakSt(self, node: BreakSt) -> str:
         return self._line("break")
 
     def _generate_ContinueSt(self, node: ContinueSt) -> str:
-        return self._line("continue")
+        code = ""
+        if self.loop_updates and self.loop_updates[-1] is not None:
+            code += self.generate(self.loop_updates[-1])
+        return code + self._line("continue")
 
     def _generate_ReturnSt(self, node: ReturnSt) -> str:
         if node.value is None:

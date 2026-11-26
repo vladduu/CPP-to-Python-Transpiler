@@ -5,6 +5,8 @@ from src.ast_nodes import (
     BinaryOp,
     Block,
     BreakSt,
+    ContinueSt,
+    ForSt,
     Identifier,
     IfSt,
     Literal,
@@ -91,6 +93,44 @@ class TestCodeGenerator(unittest.TestCase):
             "while x > 0:\n"
             "    x -= 1\n"
             "    break\n",
+        )
+
+    def test_for_statement_is_generated_as_while(self):
+        statement = ForSt(
+            VarDec("int", "i", Literal(0)),
+            BinaryOp(Identifier("i"), "<", Literal(3)),
+            UpdSt(Identifier("i"), "++"),
+            Block([
+                Assignment(Identifier("total"), "+=", Identifier("i")),
+            ]),
+        )
+
+        generated_code = CodeGenerator().generate(statement)
+
+        self.assertEqual(
+            generated_code,
+            "i = 0\n"
+            "while i < 3:\n"
+            "    total += i\n"
+            "    i += 1\n",
+        )
+
+    def test_for_continue_runs_update_first(self):
+        statement = ForSt(
+            VarDec("int", "i", Literal(0)),
+            BinaryOp(Identifier("i"), "<", Literal(3)),
+            UpdSt(Identifier("i"), "++"),
+            Block([ContinueSt()]),
+        )
+
+        generated_code = CodeGenerator().generate(statement)
+
+        self.assertEqual(
+            generated_code,
+            "i = 0\n"
+            "while i < 3:\n"
+            "    i += 1\n"
+            "    continue\n",
         )
 
 
