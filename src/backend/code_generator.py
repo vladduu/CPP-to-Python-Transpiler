@@ -1,6 +1,6 @@
 """Generate Python code from the transpiler's AST."""
 
-from src.ast_nodes import Literal, Program, VarDec
+from src.ast_nodes import BinaryOp, Identifier, Literal, Program, VarDec
 
 
 class CodeGenerator:
@@ -23,3 +23,16 @@ class CodeGenerator:
 
     def _generate_Literal(self, node: Literal) -> str:
         return repr(node.value)
+
+    def _generate_Identifier(self, node: Identifier) -> str:
+        return node.name
+
+    def _generate_BinaryOp(self, node: BinaryOp) -> str:
+        operators = {
+            "&&": "and",
+            "||": "or",
+        }
+        operator = operators.get(node.operator, node.operator)
+        left = self.generate(node.left)
+        right = self.generate(node.right)
+        return f"{left} {operator} {right}"

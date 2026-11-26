@@ -1,6 +1,6 @@
 import unittest
 
-from src.ast_nodes import Literal, Program, VarDec
+from src.ast_nodes import BinaryOp, Identifier, Literal, Program, VarDec
 from src.backend.code_generator import CodeGenerator
 
 
@@ -11,6 +11,13 @@ class TestCodeGenerator(unittest.TestCase):
         generated_code = CodeGenerator().generate(program)
 
         self.assertEqual(generated_code, "x = 5\n")
+
+    def test_binary_expression(self):
+        expression = BinaryOp(Identifier("x"), "+", Literal(2))
+
+        generated_code = CodeGenerator().generate(expression)
+
+        self.assertEqual(generated_code, "x + 2")
 
 
 if __name__ == "__main__":
