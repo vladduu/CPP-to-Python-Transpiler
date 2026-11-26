@@ -1,6 +1,19 @@
 import unittest
 
-from src.ast_nodes import BinaryOp, Identifier, Literal, Program, UnaryOp, VarDec
+from src.ast_nodes import (
+    Assignment,
+    BinaryOp,
+    Block,
+    BreakSt,
+    Identifier,
+    IfSt,
+    Literal,
+    Program,
+    UnaryOp,
+    UpdSt,
+    VarDec,
+    WhileSt,
+)
 from src.backend.code_generator import CodeGenerator
 
 
@@ -36,6 +49,49 @@ class TestCodeGenerator(unittest.TestCase):
         generated_code = CodeGenerator().generate(expression)
 
         self.assertEqual(generated_code, "not valid")
+
+    def test_assignment_and_update_statements(self):
+        program = Program([
+            Assignment(Identifier("x"), "=", Literal(10)),
+            Assignment(Identifier("x"), "+=", Literal(2)),
+            UpdSt(Identifier("x"), "++"),
+        ])
+
+        generated_code = CodeGenerator().generate(program)
+
+        self.assertEqual(generated_code, "x = 10\nx += 2\nx += 1\n")
+
+    def test_if_else_statement(self):
+        statement = IfSt(
+            BinaryOp(Identifier("x"), ">", Literal(0)),
+            Block([Assignment(Identifier("result"), "=", Literal(True))]),
+            Block([Assignment(Identifier("result"), "=", Literal(False))]),
+        )
+
+        generated_code = CodeGenerator().generate(statement)
+
+        self.assertEqual(
+            generated_code,
+            "if x > 0:\n"
+            "    result = True\n"
+            "else:\n"
+            "    result = False\n",
+        )
+
+    def test_while_statement(self):
+        statement = WhileSt(
+            BinaryOp(Identifier("x"), ">", Literal(0)),
+            Block([UpdSt(Identifier("x"), "--"), BreakSt()]),
+        )
+
+        generated_code = CodeGenerator().generate(statement)
+
+        self.assertEqual(
+            generated_code,
+            "while x > 0:\n"
+            "    x -= 1\n"
+            "    break\n",
+        )
 
 
 if __name__ == "__main__":

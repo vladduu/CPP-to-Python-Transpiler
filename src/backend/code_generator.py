@@ -1,9 +1,28 @@
 """Generate Python code from the transpiler's AST."""
 
-from src.ast_nodes import BinaryOp, Identifier, Literal, Program, UnaryOp, VarDec
+from src.ast_nodes import (
+    Assignment,
+    BinaryOp,
+    Block,
+    BreakSt,
+    ContinueSt,
+    ExprSt,
+    Identifier,
+    IfSt,
+    Literal,
+    Program,
+    ReturnSt,
+    UnaryOp,
+    UpdSt,
+    VarDec,
+    WhileSt,
+)
 
 
 class CodeGenerator:
+    def __init__(self):
+        self.indent_level = 0
+
     def generate(self, node):
         method_name = f"_generate_{type(node).__name__}"
         method = getattr(self, method_name, None)
@@ -11,15 +30,71 @@ class CodeGenerator:
             raise TypeError(f"Unsupported AST node: {type(node).__name__}")
         return method(node)
 
+    def _line(self, code: str) -> str:
+        return f"{'    ' * self.indent_level}{code}\n"
+
     def _generate_Program(self, node: Program) -> str:
-        if not node.statements:
-            return ""
-        return "\n".join(self.generate(statement) for statement in node.statements) + "\n"
+        return "".join(self.generate(statement) for statement in node.statements)
+
+    def _generate_Block(self, node: Block) -> str:
+        self.indent_level += 1
+        try:
+            if not node.statements:
+                return self._line("pass")
+            return "".join(self.generate(statement) for statement in node.statements)
+        finally:
+            self.indent_level -= 1
 
     def _generate_VarDec(self, node: VarDec) -> str:
         if node.initializer is None:
-            return f"{node.name} = None"
-        return f"{node.name} = {self.generate(node.initializer)}"
+            return self._line(f"{node.name} = None")
+        return self._line(f"{node.name} = {self.generate(node.initializer)}")
+
+    def _generate_Assignment(self, node: Assignment) -> str:
+        target = self.generate(node.target)
+        value = self.generate(node.value)
+        return self._line(f"{target} {node.operator} {value}")
+
+    def _generate_ExprSt(self, node: ExprSt) -> str:
+        return self._line(self.generate(node.expression))
+
+    def _generate_UpdSt(self, node: UpdSt) -> str:
+        operators = {
+            "++": "+= 1",
+            "--": "-= 1",
+        }
+        operation = operators.get(node.operator)
+        if operation is None:
+            raise ValueError(f"Unsupported update operator: {node.operator}")
+        return self._line(f"{self.generate(node.target)} {operation}")
+
+    def _generate_IfSt(self, node: IfSt) -> str:
+        return self._generate_if_branch(node, "if")
+
+    def _generate_if_branch(self, node: IfSt, keyword: str) -> str:
+        code = self._line(f"{keyword} {self.generate(node.condition)}:")
+        code += self.generate(node.then_branch)
+        if isinstance(node.else_branch, IfSt):
+            code += self._generate_if_branch(node.else_branch, "elif")
+        elif isinstance(node.else_branch, Block):
+            code += self._line("else:")
+            code += self.generate(node.else_branch)
+        return code
+
+    def _generate_WhileSt(self, node: WhileSt) -> str:
+        code = self._line(f"while {self.generate(node.condition)}:")
+        return code + self.generate(node.body)
+
+    def _generate_BreakSt(self, node: BreakSt) -> str:
+        return self._line("break")
+
+    def _generate_ContinueSt(self, node: ContinueSt) -> str:
+        return self._line("continue")
+
+    def _generate_ReturnSt(self, node: ReturnSt) -> str:
+        if node.value is None:
+            return self._line("return")
+        return self._line(f"return {self.generate(node.value)}")
 
     def _generate_Literal(self, node: Literal) -> str:
         return repr(node.value)
