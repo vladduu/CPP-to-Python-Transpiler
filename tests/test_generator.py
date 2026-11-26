@@ -1,1 +1,17 @@
-"""TODO: add tests for Python code generation."""
+import unittest
+
+from src.ast_nodes import Literal, Program, VarDec
+from src.backend.code_generator import CodeGenerator
+
+
+class TestCodeGenerator(unittest.TestCase):
+    def test_initialized_variable_declaration(self):
+        program = Program([VarDec("int", "x", Literal(5))])
+
+        generated_code = CodeGenerator().generate(program)
+
+        self.assertEqual(generated_code, "x = 5\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
