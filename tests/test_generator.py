@@ -7,10 +7,14 @@ from src.ast_nodes import (
     BreakSt,
     ContinueSt,
     ForSt,
+    FunctDec,
+    FunctionCall,
     Identifier,
     IfSt,
     Literal,
+    Parameter,
     Program,
+    ReturnSt,
     UnaryOp,
     UpdSt,
     VarDec,
@@ -131,6 +135,51 @@ class TestCodeGenerator(unittest.TestCase):
             "while i < 3:\n"
             "    i += 1\n"
             "    continue\n",
+        )
+
+    def test_function_declaration_and_call(self):
+        program = Program([
+            FunctDec(
+                "int",
+                "add",
+                [Parameter("int", "a"), Parameter("int", "b")],
+                Block([
+                    ReturnSt(BinaryOp(Identifier("a"), "+", Identifier("b"))),
+                ]),
+            ),
+            VarDec(
+                "int",
+                "result",
+                FunctionCall(Identifier("add"), [Literal(2), Literal(3)]),
+            ),
+        ])
+
+        generated_code = CodeGenerator().generate(program)
+
+        compile(generated_code, "<generated>", "exec")
+        self.assertEqual(
+            generated_code,
+            "def add(a, b):\n"
+            "    return a + b\n"
+            "\n"
+            "result = add(2, 3)\n",
+        )
+
+    def test_main_function_adds_entry_guard(self):
+        program = Program([
+            FunctDec("int", "main", [], Block([ReturnSt(Literal(0))])),
+        ])
+
+        generated_code = CodeGenerator().generate(program)
+
+        compile(generated_code, "<generated>", "exec")
+        self.assertEqual(
+            generated_code,
+            "def main():\n"
+            "    return 0\n"
+            "\n"
+            'if __name__ == "__main__":\n'
+            "    main()\n",
         )
 
 

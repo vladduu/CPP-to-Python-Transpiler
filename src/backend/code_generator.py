@@ -8,9 +8,12 @@ from src.ast_nodes import (
     ContinueSt,
     ExprSt,
     ForSt,
+    FunctDec,
+    FunctionCall,
     Identifier,
     IfSt,
     Literal,
+    Parameter,
     Program,
     ReturnSt,
     UnaryOp,
@@ -36,7 +39,16 @@ class CodeGenerator:
         return f"{'    ' * self.indent_level}{code}\n"
 
     def _generate_Program(self, node: Program) -> str:
-        return "".join(self.generate(statement) for statement in node.statements)
+        code = "".join(self.generate(statement) for statement in node.statements)
+        has_main = any(
+            isinstance(statement, FunctDec) and statement.name == "main"
+            for statement in node.statements
+        )
+        if has_main:
+            if code and not code.endswith("\n\n"):
+                code += "\n"
+            code += 'if __name__ == "__main__":\n    main()\n'
+        return code
 
     def _generate_Block(self, node: Block) -> str:
         self.indent_level += 1
@@ -139,11 +151,31 @@ class CodeGenerator:
             return self._line("return")
         return self._line(f"return {self.generate(node.value)}")
 
+    def _generate_FunctDec(self, node: FunctDec) -> str:
+        parameters = ", ".join(
+            self.generate(parameter) for parameter in node.parameters
+        )
+        code = self._line(f"def {node.name}({parameters}):")
+        code += self.generate(node.body)
+        if self.indent_level == 0:
+            code += "\n"
+        return code
+
+    def _generate_Parameter(self, node: Parameter) -> str:
+        return node.name
+
     def _generate_Literal(self, node: Literal) -> str:
         return repr(node.value)
 
     def _generate_Identifier(self, node: Identifier) -> str:
         return node.name
+
+    def _generate_FunctionCall(self, node: FunctionCall) -> str:
+        function = self.generate(node.function)
+        arguments = ", ".join(
+            self.generate(argument) for argument in node.arguments
+        )
+        return f"{function}({arguments})"
 
     def _generate_BinaryOp(self, node: BinaryOp) -> str:
         operators = {
