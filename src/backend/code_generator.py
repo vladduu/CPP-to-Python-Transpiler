@@ -5,7 +5,9 @@ from src.ast_nodes import (
     BinaryOp,
     Block,
     BreakSt,
+    ClassDec,
     ContinueSt,
+    ConstructorDec,
     ExprSt,
     ForSt,
     FunctDec,
@@ -13,9 +15,12 @@ from src.ast_nodes import (
     Identifier,
     IfSt,
     Literal,
+    MemberAccess,
+    ObjectCreation,
     Parameter,
     Program,
     ReturnSt,
+    This,
     UnaryOp,
     UpdSt,
     VarDec,
@@ -27,6 +32,10 @@ class CodeGenerator:
     def __init__(self):
         self.indent_level = 0
         self.loop_updates = []
+        self.class_fields = []
+        self.class_members = []
+        self.class_bases = []
+        self.function_locals = []
 
     def generate(self, node):
         method_name = f"_generate_{type(node).__name__}"
@@ -61,8 +70,12 @@ class CodeGenerator:
 
     def _generate_VarDec(self, node: VarDec) -> str:
         if node.initializer is None:
-            return self._line(f"{node.name} = None")
-        return self._line(f"{node.name} = {self.generate(node.initializer)}")
+            code = self._line(f"{node.name} = None")
+        else:
+            code = self._line(f"{node.name} = {self.generate(node.initializer)}")
+        if self.function_locals:
+            self.function_locals[-1].add(node.name)
+        return code
 
     def _generate_Assignment(self, node: Assignment) -> str:
         target = self.generate(node.target)
@@ -152,13 +165,18 @@ class CodeGenerator:
         return self._line(f"return {self.generate(node.value)}")
 
     def _generate_FunctDec(self, node: FunctDec) -> str:
-        parameters = ", ".join(
-            self.generate(parameter) for parameter in node.parameters
-        )
+        parameter_names = [self.generate(parameter) for parameter in node.parameters]
+        is_method = bool(self.class_members)
+        if is_method:
+            parameter_names.insert(0, "self")
+        parameters = ", ".join(parameter_names)
         code = self._line(f"def {node.name}({parameters}):")
-        code += self.generate(node.body)
-        if self.indent_level == 0:
-            code += "\n"
+        self.function_locals.append({parameter.name for parameter in node.parameters})
+        try:
+            code += self.generate(node.body)
+        finally:
+            self.function_locals.pop()
+        code += "\n"
         return code
 
     def _generate_Parameter(self, node: Parameter) -> str:
@@ -168,7 +186,26 @@ class CodeGenerator:
         return repr(node.value)
 
     def _generate_Identifier(self, node: Identifier) -> str:
+        if (
+            self.class_members
+            and self.function_locals
+            and node.name in self.class_members[-1]
+            and node.name not in self.function_locals[-1]
+        ):
+            return f"self.{node.name}"
         return node.name
+
+    def _generate_This(self, node: This) -> str:
+        return "self"
+
+    def _generate_MemberAccess(self, node: MemberAccess) -> str:
+        return f"{self.generate(node.object)}.{node.member}"
+
+    def _generate_ObjectCreation(self, node: ObjectCreation) -> str:
+        arguments = ", ".join(
+            self.generate(argument) for argument in node.arguments
+        )
+        return f"{node.type_name}({arguments})"
 
     def _generate_FunctionCall(self, node: FunctionCall) -> str:
         function = self.generate(node.function)
@@ -207,3 +244,103 @@ class CodeGenerator:
         if isinstance(node.operand, BinaryOp):
             operand = f"({operand})"
         return f"{operator}{operand}"
+
+    def _generate_ClassDec(self, node: ClassDec) -> str:
+        fields = [member for member in node.members if isinstance(member, VarDec)]
+        constructors = [
+            member for member in node.members if isinstance(member, ConstructorDec)
+        ]
+        methods = [member for member in node.members if isinstance(member, FunctDec)]
+        if len(constructors) > 1:
+            raise ValueError("Constructor overloading is not supported")
+
+        members = {field.name for field in fields}
+        members.update(method.name for method in methods)
+        header = f"class {node.name}"
+        if node.base_class is not None:
+            header += f"({node.base_class})"
+        code = self._line(f"{header}:")
+
+        self.indent_level += 1
+        self.class_fields.append(fields)
+        self.class_members.append(members)
+        self.class_bases.append(node.base_class)
+        try:
+            if constructors:
+                code += self.generate(constructors[0])
+            elif fields:
+                code += self._generate_default_constructor(fields)
+
+            code += "".join(self.generate(method) for method in methods)
+            if not constructors and not fields and not methods:
+                code += self._line("pass")
+        finally:
+            self.class_bases.pop()
+            self.class_members.pop()
+            self.class_fields.pop()
+            self.indent_level -= 1
+
+        if not code.endswith("\n\n"):
+            code += "\n"
+        return code
+
+    def _generate_default_constructor(self, fields: list[VarDec]) -> str:
+        code = self._line("def __init__(self):")
+        self.indent_level += 1
+        self.function_locals.append(set())
+        try:
+            for field in fields:
+                value = "None"
+                if field.initializer is not None:
+                    value = self.generate(field.initializer)
+                code += self._line(f"self.{field.name} = {value}")
+        finally:
+            self.function_locals.pop()
+            self.indent_level -= 1
+        return code + "\n"
+
+    def _generate_ConstructorDec(self, node: ConstructorDec) -> str:
+        parameters = ", ".join(parameter.name for parameter in node.parameters)
+        signature = "self" if not parameters else f"self, {parameters}"
+        code = self._line(f"def __init__({signature}):")
+
+        initializers = {initializer.name: initializer for initializer in node.initializers}
+        base_class = self.class_bases[-1]
+        self.indent_level += 1
+        self.function_locals.append({parameter.name for parameter in node.parameters})
+        try:
+            if base_class is not None:
+                base_initializer = initializers.get(base_class)
+                arguments = [] if base_initializer is None else base_initializer.arguments
+                generated_arguments = ", ".join(
+                    self.generate(argument) for argument in arguments
+                )
+                code += self._line(f"super().__init__({generated_arguments})")
+
+            for field in self.class_fields[-1]:
+                initializer = initializers.get(field.name)
+                if initializer is not None:
+                    if len(initializer.arguments) != 1:
+                        raise ValueError(
+                            f"Field initializer for '{field.name}' must have one value"
+                        )
+                    value = self.generate(initializer.arguments[0])
+                elif field.initializer is not None:
+                    value = self.generate(field.initializer)
+                else:
+                    value = "None"
+                code += self._line(f"self.{field.name} = {value}")
+
+            code += "".join(
+                self.generate(statement) for statement in node.body.statements
+            )
+            if (
+                base_class is None
+                and not self.class_fields[-1]
+                and not node.body.statements
+            ):
+                code += self._line("pass")
+        finally:
+            self.function_locals.pop()
+            self.indent_level -= 1
+        return code + "\n"

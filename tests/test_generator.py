@@ -5,16 +5,22 @@ from src.ast_nodes import (
     BinaryOp,
     Block,
     BreakSt,
+    ClassDec,
     ContinueSt,
+    ConstructorDec,
+    ConstructorInit,
     ForSt,
     FunctDec,
     FunctionCall,
     Identifier,
     IfSt,
     Literal,
+    MemberAccess,
+    ObjectCreation,
     Parameter,
     Program,
     ReturnSt,
+    This,
     UnaryOp,
     UpdSt,
     VarDec,
@@ -30,7 +36,7 @@ class TestCodeGenerator(unittest.TestCase):
         generated_code = CodeGenerator().generate(program)
 
         self.assertEqual(generated_code, "x = 5\n")
-
+        
     def test_binary_expression(self):
         expression = BinaryOp(Identifier("x"), "+", Literal(2))
 
@@ -180,6 +186,84 @@ class TestCodeGenerator(unittest.TestCase):
             "\n"
             'if __name__ == "__main__":\n'
             "    main()\n",
+        )
+
+    def test_class_constructor_and_method(self):
+        program = Program([
+            ClassDec(
+                "Dog",
+                None,
+                [
+                    VarDec("int", "age"),
+                    ConstructorDec(
+                        "Dog",
+                        [Parameter("int", "age")],
+                        Block([]),
+                        [ConstructorInit("age", [Identifier("age")])],
+                    ),
+                    FunctDec(
+                        "int",
+                        "get_age",
+                        [],
+                        Block([ReturnSt(Identifier("age"))]),
+                    ),
+                ],
+            ),
+            VarDec("Dog", "dog", ObjectCreation("Dog", [Literal(5)])),
+        ])
+
+        generated_code = CodeGenerator().generate(program)
+
+        compile(generated_code, "<generated>", "exec")
+        namespace = {}
+        exec(generated_code, namespace)
+        self.assertEqual(namespace["dog"].get_age(), 5)
+        self.assertEqual(
+            generated_code,
+            "class Dog:\n"
+            "    def __init__(self, age):\n"
+            "        self.age = age\n"
+            "\n"
+            "    def get_age(self):\n"
+            "        return self.age\n"
+            "\n"
+            "dog = Dog(5)\n",
+        )
+
+    def test_inheritance_and_member_access(self):
+        program = Program([
+            ClassDec(
+                "Dog",
+                "Animal",
+                [
+                    VarDec("str", "name"),
+                    ConstructorDec(
+                        "Dog",
+                        [Parameter("int", "age"), Parameter("str", "name")],
+                        Block([
+                            Assignment(
+                                MemberAccess(This(), "name"),
+                                "=",
+                                Identifier("name"),
+                            ),
+                        ]),
+                        [ConstructorInit("Animal", [Identifier("age")])],
+                    ),
+                ],
+            ),
+        ])
+
+        generated_code = CodeGenerator().generate(program)
+
+        compile(generated_code, "<generated>", "exec")
+        self.assertEqual(
+            generated_code,
+            "class Dog(Animal):\n"
+            "    def __init__(self, age, name):\n"
+            "        super().__init__(age)\n"
+            "        self.name = None\n"
+            "        self.name = name\n"
+            "\n",
         )
 
 
