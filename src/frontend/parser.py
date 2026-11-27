@@ -7,8 +7,7 @@ from ..ast_nodes import (
     VarDec, Assignment, ExprSt, UpdSt, IfSt, WhileSt,
     ForSt, BreakSt, ContinueSt, Comment, Parameter,
     FunctDec, ReturnSt, PrintSt, InputSt, Endl,
-    ConstructorInit, ConstructorDec, ClassDec
-)
+    ConstructorInit, ConstructorDec, ClassDec)
 
 
 DATA_TYPES = {"int", "float", "double", "bool", "string"}
