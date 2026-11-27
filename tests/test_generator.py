@@ -6,18 +6,22 @@ from src.ast_nodes import (
     Block,
     BreakSt,
     ClassDec,
+    Comment,
     ContinueSt,
     ConstructorDec,
     ConstructorInit,
+    Endl,
     ForSt,
     FunctDec,
     FunctionCall,
     Identifier,
     IfSt,
+    InputSt,
     Literal,
     MemberAccess,
     ObjectCreation,
     Parameter,
+    PrintSt,
     Program,
     ReturnSt,
     This,
@@ -265,6 +269,52 @@ class TestCodeGenerator(unittest.TestCase):
             "        self.name = name\n"
             "\n",
         )
+
+    def test_print_statement_with_endl(self):
+        program = Program([
+            PrintSt([Literal("Result: "), Identifier("x"), Endl()]),
+        ])
+
+        generated_code = CodeGenerator().generate(program)
+
+        self.assertEqual(
+            generated_code,
+            "print('Result: ', x, sep='')\n",
+        )
+
+    def test_print_statement_without_endl_preserves_stream_behavior(self):
+        program = Program([PrintSt([Literal("Value: "), Identifier("x")])])
+
+        generated_code = CodeGenerator().generate(program)
+
+        self.assertEqual(
+            generated_code,
+            "print('Value: ', x, sep='', end='')\n",
+        )
+
+    def test_input_uses_declared_variable_type(self):
+        program = Program([
+            VarDec("int", "age"),
+            VarDec("string", "name"),
+            InputSt([Identifier("age"), Identifier("name")]),
+        ])
+
+        generated_code = CodeGenerator().generate(program)
+
+        self.assertEqual(
+            generated_code,
+            "age = None\n"
+            "name = None\n"
+            "age = int(input())\n"
+            "name = input()\n",
+        )
+
+    def test_comment_statement(self):
+        program = Program([Comment("read the user's age")])
+
+        generated_code = CodeGenerator().generate(program)
+
+        self.assertEqual(generated_code, "# read the user's age\n")
 
 
 if __name__ == "__main__":

@@ -6,18 +6,22 @@ from src.ast_nodes import (
     Block,
     BreakSt,
     ClassDec,
+    Comment,
     ContinueSt,
     ConstructorDec,
+    Endl,
     ExprSt,
     ForSt,
     FunctDec,
     FunctionCall,
     Identifier,
     IfSt,
+    InputSt,
     Literal,
     MemberAccess,
     ObjectCreation,
     Parameter,
+    PrintSt,
     Program,
     ReturnSt,
     This,
@@ -36,6 +40,7 @@ class CodeGenerator:
         self.class_members = []
         self.class_bases = []
         self.function_locals = []
+        self.variable_types = [{}]
 
     def generate(self, node):
         method_name = f"_generate_{type(node).__name__}"
@@ -69,6 +74,7 @@ class CodeGenerator:
             self.indent_level -= 1
 
     def _generate_VarDec(self, node: VarDec) -> str:
+        self.variable_types[-1][node.name] = node.type_name
         if node.initializer is None:
             code = self._line(f"{node.name} = None")
         else:
@@ -164,6 +170,62 @@ class CodeGenerator:
             return self._line("return")
         return self._line(f"return {self.generate(node.value)}")
 
+    def _generate_PrintSt(self, node: PrintSt) -> str:
+        values = list(node.values)
+        ends_with_newline = bool(values) and isinstance(values[-1], Endl)
+        if ends_with_newline:
+            values.pop()
+
+        arguments = ", ".join(self.generate(value) for value in values)
+        options = "sep=''" if ends_with_newline else "sep='', end=''"
+        separator = ", " if arguments else ""
+        return self._line(f"print({arguments}{separator}{options})")
+
+    def _generate_InputSt(self, node: InputSt) -> str:
+        return "".join(
+            self._line(
+                f"{self.generate(target)} = "
+                f"{self._input_expression(self._target_type(target))}"
+            )
+            for target in node.targets
+        )
+
+    def _generate_Endl(self, node: Endl) -> str:
+        return repr("\n")
+
+    def _generate_Comment(self, node: Comment) -> str:
+        prefix = "# " if node.text else "#"
+        return self._line(f"{prefix}{node.text}")
+
+    def _target_type(self, target) -> str | None:
+        if isinstance(target, Identifier):
+            for scope in reversed(self.variable_types):
+                if target.name in scope:
+                    return scope[target.name]
+            if self.class_fields:
+                for field in self.class_fields[-1]:
+                    if field.name == target.name:
+                        return field.type_name
+        if (
+            isinstance(target, MemberAccess)
+            and isinstance(target.object, This)
+            and self.class_fields
+        ):
+            for field in self.class_fields[-1]:
+                if field.name == target.member:
+                    return field.type_name
+        return None
+
+    def _input_expression(self, type_name: str | None) -> str:
+        conversions = {
+            "int": "int(input())",
+            "float": "float(input())",
+            "double": "float(input())",
+            "bool": "input().strip().lower() == 'true'",
+            "string": "input()",
+        }
+        return conversions.get(type_name, "input()")
+
     def _generate_FunctDec(self, node: FunctDec) -> str:
         parameter_names = [self.generate(parameter) for parameter in node.parameters]
         is_method = bool(self.class_members)
@@ -172,9 +234,13 @@ class CodeGenerator:
         parameters = ", ".join(parameter_names)
         code = self._line(f"def {node.name}({parameters}):")
         self.function_locals.append({parameter.name for parameter in node.parameters})
+        self.variable_types.append({
+            parameter.name: parameter.type_name for parameter in node.parameters
+        })
         try:
             code += self.generate(node.body)
         finally:
+            self.variable_types.pop()
             self.function_locals.pop()
         code += "\n"
         return code
@@ -308,6 +374,9 @@ class CodeGenerator:
         base_class = self.class_bases[-1]
         self.indent_level += 1
         self.function_locals.append({parameter.name for parameter in node.parameters})
+        self.variable_types.append({
+            parameter.name: parameter.type_name for parameter in node.parameters
+        })
         try:
             if base_class is not None:
                 base_initializer = initializers.get(base_class)
@@ -341,6 +410,7 @@ class CodeGenerator:
             ):
                 code += self._line("pass")
         finally:
+            self.variable_types.pop()
             self.function_locals.pop()
             self.indent_level -= 1
         return code + "\n"
