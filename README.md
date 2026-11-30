@@ -159,4 +159,4 @@ See [`docs/grammar.md`](docs/grammar.md) for the formal grammar and additional d
 
 ## Contributions
 
-The compiler frontend and backend were developed on separate branches and integrated through the shared AST structure. The final project documentation contains the detailed contribution statement and the required AI usage statement.
+The compiler frontend and backend were developed on separate branches and integrated through the shared AST structure.
